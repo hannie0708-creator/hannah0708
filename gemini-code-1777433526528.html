@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>單位心情預警儀表板</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-body: #f0f4f8;
+            --card-safe: linear-gradient(135deg, #6dd5ed, #2193b0);
+            --card-warn: linear-gradient(135deg, #fbd3e9, #bb377d);
+            --card-danger: linear-gradient(135deg, #ff9a9e, #fecfef);
+            --primary-blue: #007aff;
+        }
+        body { font-family: -apple-system, "Noto Sans TC", sans-serif; background-color: var(--bg-body); margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1200px; margin: auto; }
+        
+        /* 頂部標題與設定 */
+        .header { text-align: center; margin-bottom: 30px; }
+        .config-panel { background: white; border-radius: 20px; padding: 20px; display: flex; flex-wrap: wrap; gap: 15px; justify-content: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 25px; }
+        .config-input { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+        .config-input input { border: 1px solid #ddd; border-radius: 8px; padding: 8px; width: 60px; text-align: center; }
+
+        /* 上傳區域 */
+        .upload-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; margin-bottom: 30px; }
+        .upload-btn { background: white; border: 2px dashed #cbd5e1; border-radius: 15px; padding: 20px; text-align: center; cursor: pointer; transition: 0.3s; }
+        .upload-btn:hover { border-color: var(--primary-blue); background: #f8fbff; }
+        .upload-btn input { display: block; margin: 10px auto 0; font-size: 0.8rem; }
+        .status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #ccc; margin-right: 5px; }
+        .status-ready { background: #2ecc71; }
+
+        /* 按鈕 */
+        .btn-analyze { display: block; width: 200px; margin: 0 auto 40px; background: var(--primary-blue); color: white; border: none; padding: 15px; border-radius: 30px; font-size: 1.1rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 15px rgba(0,122,255,0.3); }
+
+        /* 儀表板卡片網格 */
+        .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+        .dept-card { background: white; border-radius: 25px; padding: 25px; box-shadow: 0 10px 20px rgba(0,0,0,0.05); border-top: 8px solid #ddd; transition: 0.3s; position: relative; overflow: hidden; }
+        .dept-card:hover { transform: translateY(-5px); box-shadow: 0 15px 30px rgba(0,0,0,0.1); }
+        
+        .weather-icon { position: absolute; top: 20px; right: 20px; font-size: 2.5rem; opacity: 0.8; }
+        .dept-name { font-size: 1.4rem; font-weight: 800; margin-bottom: 10px; color: #2d3436; }
+        .score-display { font-size: 2.2rem; font-weight: 900; margin: 15px 0 5px; }
+        .score-label { font-size: 0.8rem; color: #636e72; text-transform: uppercase; letter-spacing: 1px; }
+        
+        .data-row { display: flex; justify-content: space-between; margin-top: 20px; padding-top: 15px; border-top: 1px solid #f1f2f6; font-size: 0.9rem; }
+        .data-item b { color: #2d3436; font-size: 1.1rem; }
+        
+        .btn-mail { display: block; width: 100%; margin-top: 20px; background: #f1f2f6; color: var(--primary-blue); text-align: center; padding: 10px; border-radius: 12px; text-decoration: none; font-weight: bold; font-size: 0.9rem; transition: 0.3s; }
+        .btn-mail:hover { background: var(--primary-blue); color: white; }
+
+        /* 顏色標籤 */
+        .card-safe { border-top-color: #2ecc71; }
+        .card-warn { border-top-color: #f1c40f; }
+        .card-danger { border-top-color: #e74c3c; }
+
+        @media (max-width: 600px) {
+            .dashboard-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>📊 單位心情預警 Dashboard</h1>
+        <p>自動整合差勤與公文數據</p>
+    </div>
+
+    <div class="config-panel">
+        <div class="config-input">⏰ 加班權重 <input type="number" id="w_ot" value="1"></div>
+        <div class="config-input">📄 公文權重 <input type="number" id="w_doc" value="10"></div>
+        <div class="config-input">🚨 警戒門檻 <input type="number" id="limit" value="50"></div>
+    </div>
+
+    <div class="upload-grid">
+        <div class="upload-btn" id="ot_area">
+            <span id="ot_dot" class="status-dot"></span> <b>加班紀錄報表</b>
+            <input type="file" id="ot_file" accept=".xlsx, .xls, .csv">
+        </div>
+        <div class="upload-btn" id="doc_area">
+            <span id="doc_dot" class="status-dot"></span> <b>公文時效報表</b>
+            <input type="file" id="doc_file" accept=".xlsx, .xls, .csv">
+        </div>
+    </div>
+
+    <button class="btn-analyze" onclick="startAnalysis()">開始分析 🚀</button>
+
+    <div class="dashboard-grid" id="dashboard">
+        </div>
+</div>
+
+<script>
+    let otRaw = null, docRaw = null;
+
+    document.getElementById('ot_file').onchange = (e) => {
+        readExcel(e, (data) => { otRaw = data; document.getElementById('ot_dot').className = 'status-dot status-ready'; });
+    };
+    document.getElementById('doc_file').onchange = (e) => {
+        readExcel(e, (data) => { docRaw = data; document.getElementById('doc_dot').className = 'status-dot status-ready'; });
+    };
+
+    function readExcel(e, callback) {
+        const file = e.target.files[0];
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+            const wb = XLSX.read(new Uint8Array(evt.target.result), {type: 'array'});
+            callback(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1}));
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function startAnalysis() {
+        if (!otRaw || !docRaw) { alert("請先上傳兩個報表檔案！"); return; }
+        
+        let stats = {};
+        let ot_unitIdx = -1, ot_hourIdx = -1;
+        otRaw.forEach(row => {
+            if (row.includes("單位")) ot_unitIdx = row.indexOf("單位");
+            if (row.includes("核發時數")) ot_hourIdx = row.indexOf("核發時數");
+        });
+
+        otRaw.forEach(row => {
+            const dept = String(row[ot_unitIdx] || "");
+            if (dept && dept !== "單位" && !dept.includes("統計")) {
+                if (!stats[dept]) stats[dept] = {ot: 0, delay: 0};
+                let hStr = String(row[ot_hourIdx] || "");
+                let h = hStr.match(/(\d+)時/) ? parseInt(hStr.match(/(\d+)時/)[1]) : 0;
+                let m = hStr.match(/(\d+)分/) ? parseInt(hStr.match(/(\d+)分/)[1]) : 0;
+                stats[dept].ot += (h + m/60);
+            }
+        });
+
+        let col15 = -1, start = false;
+        docRaw.forEach(row => { row.forEach((cell, idx) => { if (String(cell).includes("﹝15﹞")) col15 = idx; }); });
+        docRaw.forEach(row => {
+            const first = String(row[0] || "").trim();
+            if (first === "合計") { start = true; return; }
+            if (start && first && first !== "undefined") {
+                if (!stats[first]) stats[first] = {ot: 0, delay: 0};
+                stats[first].delay = parseFloat(row[col15]) || 0;
+            }
+        });
+
+        renderDashboard(stats);
+    }
+
+    function renderDashboard(stats) {
+        const grid = document.getElementById('dashboard');
+        grid.innerHTML = '';
+        const w_ot = parseFloat(document.getElementById('w_ot').value);
+        const w_doc = parseFloat(document.getElementById('w_doc').value);
+        const limit = parseFloat(document.getElementById('limit').value);
+
+        Object.keys(stats).forEach(dept => {
+            const d = stats[dept];
+            const score = (d.ot * w_ot) + (d.delay * w_doc);
+            
+            let type = 'card-safe', icon = '☀️', msg = '晴朗穩定';
+            if (score >= limit) { type = 'card-danger'; icon = '⛈️'; msg = '高壓警戒'; }
+            else if (score >= limit * 0.6) { type = 'card-warn'; icon = '☁️'; msg = '多雲轉雨'; }
+
+            const mail = `mailto:?subject=單位壓力預警-${dept}&body=${dept}目前壓力得分為 ${score.toFixed(1)}，狀態：${msg}。建議適時關懷同仁。`;
+
+            grid.innerHTML += `
+                <div class="dept-card ${type}">
+                    <div class="weather-icon">${icon}</div>
+                    <div class="dept-name">${dept}</div>
+                    <div class="score-label">壓力指數分析</div>
+                    <div class="score-display" style="color: ${type === 'card-safe' ? '#2ecc71' : (type === 'card-warn' ? '#f1c40f' : '#e74c3c')}">${score.toFixed(1)}</div>
+                    <div style="font-weight:bold; font-size:0.9rem">${msg}</div>
+                    
+                    <div class="data-row">
+                        <div class="data-item">加班 <b>${d.ot.toFixed(1)}</b> h</div>
+                        <div class="data-item">逾期 <b>${d.delay}</b> 件</div>
+                    </div>
+                    
+                    <a href="${mail}" class="btn-mail">✉️ 發送關懷通知</a>
+                </div>
+            `;
+        });
+    }
+</script>
+
+</body>
+</html>
